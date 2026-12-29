@@ -43,6 +43,7 @@ jobs:
 | `reusable-greetings.yml` | Welcomes first-time issue/PR authors (message overridable via inputs) | Yes — default messages rewritten for Hive Commons |
 | `reusable-feedback.yml` | Thank-you comment on merged PRs with a feedback link | Yes — defaults to the org discussions page |
 | `reusable-pr-verifier.yml` | Runs the PR verifier image (title/description conventions) on pull requests; dependabot PRs skipped | Yes — verifier image re-homed to `ghcr.io/hivecommons` |
+| `reusable-ci-rerun-request.yml` | Re-runs the failed jobs of an open pull request's red CI run when the hive asks, so the hive's App needs no Actions write | Yes, written for hivecommons/hive |
 
 
 ### Close linked issues on release branches
@@ -67,6 +68,39 @@ jobs:
 ```
 
 Set `with: { dry_run: true }` to log the same-repo issues that would be closed without updating them.
+
+### CI re-runs the hive asks for
+
+Every repository the hive works on carries this caller as
+`.github/workflows/ci-rerun-request.yml`. The hive looks for that file name; where
+it is missing, a person has to re-run flaky or cut-off CI.
+
+```yaml
+name: CI rerun request
+
+# The hive asks for a re-run of failed CI jobs with a repository_dispatch event.
+# All checks are in the reusable workflow. To bump it, set the sha to a newer
+# commit of hivecommons/infra main; nothing else here changes.
+on:
+  repository_dispatch:
+    types: [hive.ci-rerun.v1]
+
+permissions: {}
+
+jobs:
+  rerun:
+    permissions:
+      actions: write
+      pull-requests: read
+    uses: hivecommons/infra/.github/workflows/reusable-ci-rerun-request.yml@<commit sha> # main
+    with:
+      pr: ${{ github.event.client_payload.pr }}
+      head_sha: ${{ github.event.client_payload.head_sha }}
+      run_id: ${{ github.event.client_payload.run_id }}
+```
+
+Pin a full commit sha, not `@main`: this job may re-run workflows, so a change here
+should reach a repository only through a pull request there.
 
 ## Not yet migrated
 
