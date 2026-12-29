@@ -47,13 +47,17 @@ print(out)
 
 
 class RequestTest(unittest.TestCase):
-    def request(self, sender=APP, pr=None, run=None, roles=None, refuse=False, **env):
+    def request(self, sender=APP, pr=None, run=None, roles=None, refuse=False, siblings=(), **env):
         """Run the script; returns (exit code, POSTed paths, output)."""
         get = {
             "repos/o/r/pulls/7": {"state": "open", "head": {"sha": HEAD}, "labels": [], **(pr or {})},
             "repos/o/r/actions/runs/99": {"event": "pull_request", "head_sha": HEAD, "status": "completed",
                                           "conclusion": "failure", "run_attempt": 1, **(run or {})},
         }
+        get["repos/o/r/commits/%s/pulls?per_page=100" % HEAD] = None if siblings is None else [
+            {"number": 7, "state": "open", "head": {"sha": HEAD}, "labels": []}, *siblings]
+        if siblings is None:
+            del get["repos/o/r/commits/%s/pulls?per_page=100" % HEAD]
         for login, role in (roles or {}).items():
             get["repos/o/r/collaborators/%s/permission" % login] = {"permission": role}
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,6 +119,16 @@ class RequestTest(unittest.TestCase):
         self.assertNothingToDo(pr={"state": "closed"})
         self.assertNothingToDo(pr={"head": {"sha": "b" * 40}})
         self.assertRefused(pr={"labels": [{"name": "sentinel-alert"}]})
+
+    def test_a_security_flag_on_another_pull_request_of_the_commit(self):
+        def sibling(**kw):
+            return ({"number": 8, "state": "open", "head": {"sha": HEAD}, "labels": [{"name": "sentinel-alert"}], **kw},)
+
+        self.assertRefused(siblings=sibling())
+        self.assertRefused(siblings=None)
+        for harmless in (sibling(state="closed"), sibling(head={"sha": "b" * 40}), sibling(labels=[{"name": "bug"}])):
+            code, posts, out = self.request(siblings=harmless)
+            self.assertEqual((code, len(posts)), (0, 1), out)
 
     def test_payload_is_data(self):
         for bad in ("", "0", "7/../8", "$(touch x)", "7\n8", "7;id"):
