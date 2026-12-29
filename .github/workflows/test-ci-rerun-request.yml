@@ -1,0 +1,22 @@
+name: Test CI rerun request
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/reusable-ci-rerun-request.yml
+      - .github/workflows/test-ci-rerun-request.yml
+      - .github/scripts/test-reusable-ci-rerun-request.py
+      - README.md
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/test-reusable-ci-rerun-request.py
