@@ -99,6 +99,9 @@ jobs:
       run_id: ${{ github.event.client_payload.run_id }}
 ```
 
+A run that failed or timed out gets only its failed jobs re-run. A run that was
+cancelled or went stale has no failed job, so all of it is re-run.
+
 Pin a full commit sha, not `@main`: this job may re-run workflows, so a change here
 should reach a repository only through a pull request there.
 

@@ -24,7 +24,8 @@ name: CI Rerun Request
 #     (a run waiting for approval, "action_required", is never started here);
 #   - a run already re-run HIVE_CI_RERUN_MAX times (default 2), counted by
 #     GitHub's own run_attempt, so nobody can loop it;
-#   - a pull request labelled sentinel-alert.
+#   - a commit that is the head of any open pull request labelled
+#     sentinel-alert: a run belongs to the commit, not to one pull request.
 #
 # It never checks out any code and uses no third-party action.
 #
@@ -110,6 +111,11 @@ jobs:
           if jq -e 'any(.labels[]?; .name == "sentinel-alert")' <<< "$pr" > /dev/null; then
             fail "#${REQ_PR} is labelled sentinel-alert"
           fi
+
+          flagged="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${REQ_HEAD}/pulls?per_page=100" |
+            jq -r --arg head "$REQ_HEAD" '[.[] | select(.state == "open" and .head.sha == $head and any(.labels[]?; .name == "sentinel-alert")) | "#\(.number)"] | join(", ")')" ||
+            fail "the open pull requests of ${REQ_HEAD} could not be read"
+          [ -z "$flagged" ] || fail "${flagged} on the same commit is labelled sentinel-alert"
 
           run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REQ_RUN}")"
           [ "$(jq -r '.event' <<< "$run")" = pull_request ] || fail "run ${REQ_RUN} is not a pull_request run"
