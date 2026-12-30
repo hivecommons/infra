@@ -32,7 +32,7 @@ jobs:
 | `reusable-copilot-dco.yml` | Sets the `dco` commit status to success and swaps `dco-signoff` labels on Copilot-authored PRs (Prow's `dco` plugin cannot trust apps) | Yes — DCO link now points at the calling repo's `CONTRIBUTING.md` |
 | `reusable-close-linked-issues.yml` | Closes same-repo issues referenced by merged PRs that target non-default branches, with dry-run support | Yes — Hive Commons-specific release-branch issue hygiene |
 | `reusable-copilot-automation.yml` | Full Copilot PR processing: DCO override, `copilot` label, removes blocking labels | No (verbatim) |
-| `reusable-ai-fix.yml` | Assigns the Copilot coding agent to issues labeled `ai-fix-requested` + `triage/accepted`; links resulting PRs back to the issue | No (verbatim) |
+| `reusable-ai-fix.yml` | Assigns the Copilot coding agent to issues labeled `ai-fix-requested` + `triage/accepted`; links resulting PRs back to the issue | Yes — `actions/github-script` pinned to a commit SHA in both jobs |
 | `reusable-stale.yml` | Marks issues stale after N days (default 90) and closes after N more; PRs exempt | No (verbatim) |
 | `reusable-scorecard.yml` | OpenSSF Scorecard analysis, SARIF upload to code scanning | No (verbatim) |
 | `reusable-spellcheck.yml` | Markdown spellcheck (`rojopolis/spellcheck-github-actions`), configurable config path | No (verbatim) |
