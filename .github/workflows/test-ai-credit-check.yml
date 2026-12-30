@@ -1,0 +1,41 @@
+name: Test AI credit check
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/reusable-ai-credit-check.yml
+      - .github/workflows/ai-credit-check.yml
+      - .github/workflows/test-ai-credit-check.yml
+      - .github/scripts/test-reusable-ai-credit-check.py
+      - README.md
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The commit is written in one place only, the workflow under test.
+      - name: Read the pinned hive commit
+        id: pin
+        run: |
+          set -euo pipefail
+          sha="$(sed -nE 's/^ +ref: ([0-9a-f]{40}) .*/\1/p' .github/workflows/reusable-ai-credit-check.yml)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hivecommons/hive
+          ref: ${{ steps.pin.outputs.sha }}
+          path: hive
+          sparse-checkout: bin/lib/ai-trailers.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: python3 .github/scripts/test-reusable-ai-credit-check.py
+        env:
+          MATCHER: hive/bin/lib/ai-trailers.sh

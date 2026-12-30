@@ -1,0 +1,151 @@
+# See LICENSE at the repository root. First used in hivecommons/hive (#28004 there).
+name: AI Credit Check
+
+# Fails a pull request when one of its commit messages credits an AI tool, for
+# example "Co-Authored-By: <tool>", "Assisted-by: <tool>", "Generated with
+# <tool>" or a Signed-off-by naming one. A squash merge copies these lines onto
+# the default branch, where they cannot be removed any more.
+#
+# Every repository calls it from its own .github/workflows/ai-credit-check.yml
+# (see README.md).
+#
+# What counts as a credit line is not decided here. hivecommons/hive holds the
+# one list, bin/lib/ai-trailers.sh, and this workflow runs that file at the
+# commit pinned below ("ref:"). To follow a change of the list, move the pin.
+# Co-authored-by lines for people and the hive's "-- hive: agent=..." footer
+# are not credit lines.
+#
+# As the check in hivecommons/hive does, it reads:
+#   - the commits of base..head, merge commits too, without those already on the
+#     default branch: they landed, and nobody can rewrite them;
+#   - the author of each commit, when it is an AI tool's own address: GitHub
+#     turns that author into a Co-authored-by line on the squash;
+#   - Signed-off-by lines naming a tool, except on a bot's own pull request,
+#     where nobody else could sign.
+#
+# Safe for pull requests from forks: it takes no secret, its token can only
+# read, and it downloads commits without any file of the pull request.
+#
+# Tested by .github/scripts/test-reusable-ai-credit-check.py, which runs the
+# script below on real git repositories.
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  check:
+    name: No AI credit lines in commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the pull request's commits
+    steps:
+      - name: Get the hive's list of credit lines
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hivecommons/hive
+          ref: a985d3a73e7a568db264484a75287592f9e8e704 # v6
+          path: hive
+          sparse-checkout: bin/lib/ai-trailers.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read the commit messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MATCHER: hive/bin/lib/ai-trailers.sh
+          # Both kinds of line, whatever the caller's environment says.
+          HIVE_AGENT_STRIP_AI_COAUTHORS: 'on'
+          FETCH_ATTEMPTS: '3'
+          FETCH_TIMEOUT_SECS: '60'
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=AI credit check::$1"; exit 1; }
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+            fail "This check only works on pull_request events."
+
+          matcher_sha="$(git -C "$(dirname "$MATCHER")" rev-parse HEAD)"
+          # shellcheck source=/dev/null
+          . "$MATCHER"
+
+          # A bare repository and a filter that leaves out every file: only
+          # commits arrive, so nothing of the pull request can run here.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::${auth}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          GIT_DIR="$(mktemp -d)/commits.git"
+          export GIT_DIR
+          git init --quiet --bare "$GIT_DIR"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          for ((attempt = 1; ; attempt++)); do
+            timeout "$FETCH_TIMEOUT_SECS" git fetch --quiet --no-tags --filter=tree:0 origin \
+              "$HEAD_SHA" "$BASE_SHA" "+refs/heads/${DEFAULT_BRANCH}:refs/landed" && break
+            [ "$attempt" -lt "$FETCH_ATTEMPTS" ] || fail "The commits could not be fetched. Re-run this job."
+            echo "fetch ${attempt} failed, trying again"
+          done
+
+          commits="$(git rev-list --reverse "${BASE_SHA}..${HEAD_SHA}" ^refs/landed)"
+          report=""
+          count=0
+          while IFS= read -r sha; do
+            [ -n "$sha" ] || continue
+            count=$((count + 1))
+            message="$(git log -1 --format=%B "$sha")"
+            lines="$(ai_trailer_lines attribution <<< "$message")"
+            if [ "$AUTHOR_TYPE" != Bot ]; then
+              lines+=$'\n'"$(ai_trailer_lines signoff <<< "$message")"
+            fi
+            email="$(git log -1 --format=%ae "$sha" | tr '[:upper:]' '[:lower:]')"
+            if _ai_trailer_in "$email" "$AI_TRAILER_TOOL_ADDRESSES"; then
+              lines+=$'\n'"written by $(git log -1 --format='%an <%ae>' "$sha")"
+            fi
+            while IFS= read -r line; do
+              [ -z "$line" ] || report+="    ${sha:0:12}  ${line}"$'\n'
+            done <<< "$lines"
+          done <<< "$commits"
+
+          if [ -z "$report" ]; then
+            echo "Read ${count} commit(s). None credits an AI tool."
+            exit 0
+          fi
+
+          # The command names the base branch, so only a plain name is used.
+          [[ "$BASE_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || BASE_REF="<base branch>"
+          text="$(cat <<TEXT
+          These commits credit an AI tool. This project does not land such lines.
+
+          ${report}
+          A squash merge copies them onto the default branch, where they cannot be
+          removed. To fix it, check out your branch at its current head and run:
+
+              git fetch ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY} ${BASE_REF}
+              curl -fsSL https://raw.githubusercontent.com/hivecommons/hive/${matcher_sha}/bin/lib/ai-trailers.sh | bash -s -- rewrite FETCH_HEAD
+              git push --force-with-lease
+
+          This changes commit messages only. Files, authors, dates and your own
+          sign-offs stay. A signed commit loses its signature and has to be signed again.
+
+          For a line that says "written by", the commit was made under the tool's own
+          address. Make it yours: git commit --amend --reset-author -s
+
+          To stop your tool from adding these lines, turn its commit attribution off. In
+          Claude Code, put "attribution": {"commit": "", "pr": ""} in the settings.
+          Co-authored-by lines for people are welcome and are not affected.
+          TEXT
+          )"
+          printf '%s\n' "$text" >> "$GITHUB_STEP_SUMMARY"
+          # Commit text is printed here: keep the runner from reading commands in it.
+          token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "::stop-commands::${token}"
+          printf '%s\n' "$text"
+          echo "::${token}::"
+          fail "A commit message credits an AI tool. The log of this step and the run summary name the lines and the three commands that remove them."

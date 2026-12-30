@@ -44,6 +44,7 @@ jobs:
 | `reusable-feedback.yml` | Thank-you comment on merged PRs with a feedback link | Yes — defaults to the org discussions page |
 | `reusable-pr-verifier.yml` | Runs the PR verifier image (title/description conventions) on pull requests; dependabot PRs skipped | Yes — verifier image re-homed to `ghcr.io/hivecommons` |
 | `reusable-ci-rerun-request.yml` | Re-runs the failed jobs of an open pull request's red CI run when the hive asks, so the hive's App needs no Actions write | Yes, written for hivecommons/hive |
+| `reusable-ai-credit-check.yml` | Fails a pull request when a commit message credits an AI tool, and prints the commands that remove the line | Yes, uses the matcher of hivecommons/hive |
 
 
 ### Close linked issues on release branches
@@ -104,6 +105,38 @@ cancelled or went stale has no failed job, so all of it is re-run.
 
 Pin a full commit sha, not `@main`: this job may re-run workflows, so a change here
 should reach a repository only through a pull request there.
+
+### AI credit lines in commit messages
+
+This project does not land credit lines for AI tools, such as a `Co-Authored-By`
+naming one or "Generated with ...". A squash merge copies them onto the default
+branch. Every repository that takes pull requests carries this caller as
+`.github/workflows/ai-credit-check.yml`:
+
+```yaml
+name: AI credit check
+
+# Fails when a commit message credits an AI tool. The rules are in the reusable
+# workflow. To bump it, set the sha to a newer commit of hivecommons/infra main.
+on:
+  pull_request:
+    # edited: a new base branch changes which commits are read.
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  ai-credit:
+    permissions:
+      contents: read
+    uses: hivecommons/infra/.github/workflows/reusable-ai-credit-check.yml@<commit sha> # main
+```
+
+The check appears as `ai-credit / No AI credit lines in commits`.
+
+There is one list of what counts as a credit line: `bin/lib/ai-trailers.sh` in
+hivecommons/hive. The reusable workflow runs that file at a pinned commit. When the
+list changes there, move the pin here, then the pins of the callers.
 
 ## Not yet migrated
 

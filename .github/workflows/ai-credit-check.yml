@@ -1,0 +1,17 @@
+name: AI credit check
+
+# This repository's own caller. It uses the workflow of the same commit, so a
+# pull request that changes the check also runs it. Other repositories pin a
+# commit, see README.md.
+on:
+  pull_request:
+    # edited: a new base branch changes which commits are read.
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  ai-credit:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-ai-credit-check.yml
