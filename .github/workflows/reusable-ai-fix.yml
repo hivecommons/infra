@@ -1,4 +1,5 @@
 # Copied from kubestellar/infra .github/workflows/reusable-ai-fix.yml (Apache-2.0, the KubeStellar Authors).
+# Changes: actions/github-script pinned to a commit SHA in both jobs, because they hold write permissions.
 # See LICENSE at the repository root.
 name: AI Fix with Copilot (Reusable)
 
