@@ -38,7 +38,7 @@ jobs:
 | `reusable-spellcheck.yml` | Markdown spellcheck (`rojopolis/spellcheck-github-actions`), configurable config path | No (verbatim) |
 | `reusable-image-scanning.yml` | Builds the repo's Dockerfile and scans it with Trivy, SARIF upload | No (verbatim) |
 | `reusable-add-help-wanted.yml` | Adds `help wanted` to unassigned issues that lack help labels | No (verbatim) |
-| `reusable-label-helper.yml` | Validates `/kind` and `/area` comment commands; handles `/help-wanted`, `/good-first-issue` | Yes — default `valid_areas` list replaced with Hive-oriented areas |
+| `reusable-label-helper.yml` | Validates `/kind` and `/area` comment commands; handles `/help-wanted`, `/good-first-issue` | Yes — default `valid_areas` list replaced with Hive-oriented areas; the comment author must be an admin or write collaborator |
 | `reusable-assignment-helper.yml` | Replies to natural-language "assign me" comments with the `/assign` slash-command hint | Yes — KubeStellar resource links removed |
 | `reusable-greetings.yml` | Welcomes first-time issue/PR authors (message overridable via inputs) | Yes — default messages rewritten for Hive Commons |
 | `reusable-feedback.yml` | Thank-you comment on merged PRs with a feedback link | Yes — defaults to the org discussions page |
