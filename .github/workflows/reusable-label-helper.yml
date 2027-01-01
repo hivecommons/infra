@@ -1,5 +1,6 @@
 # Adapted from kubestellar/infra .github/workflows/reusable-label-helper.yml (Apache-2.0, the KubeStellar Authors).
-# Changes: default valid_areas list replaced with Hive-oriented areas (KubeStellar-specific areas removed).
+# Changes: default valid_areas list replaced with Hive-oriented areas (KubeStellar-specific areas removed);
+#          the comment author must be an admin or write collaborator before the workflow acts on a comment.
 # See LICENSE at the repository root.
 name: Reusable Label Helper
 
@@ -21,7 +22,49 @@ permissions:
   contents: read
 
 jobs:
+  # Any GitHub user can comment on an issue or pull request; only an admin or
+  # write collaborator may have this workflow act on a comment. The comment
+  # author is checked here, fail closed, before the job that can write labels
+  # runs - the same check reusable-ci-rerun-request.yml makes of its sender.
+  # An unauthorized commenter gets no response at all. Tested by
+  # .github/scripts/test-reusable-label-helper.py, which runs the script below
+  # against a fake `gh`.
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      allowed: ${{ steps.permission.outputs.allowed }}
+    steps:
+      - name: Check commenter permission
+        id: permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+        run: |
+          set -euo pipefail
+
+          # Fail closed on anything that is not a plain login.
+          [[ "$COMMENT_AUTHOR" =~ ^[A-Za-z0-9_-]+(\[bot\])?$ ]] || {
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          permission="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENT_AUTHOR}/permission" \
+            --jq '.permission' 2>/dev/null || true)"
+          case "$permission" in
+            admin | write)
+              echo "allowed=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
   label-helper:
+    needs: authorize
+    if: needs.authorize.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     permissions:
       issues: write
